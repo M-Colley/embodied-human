@@ -14,8 +14,8 @@ jobs:
       matrix:
         python: ["3.10", "3.12", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Install
@@ -24,6 +24,7 @@ jobs:
           # Touch tasks need embodied-ui; driving tests (myosuite-carla) are skipped.
           python -m pip install "embodied-ui @ git+https://github.com/M-Colley/embodied-ui"
           python -m pip install -e ".[test,lint,experience,empirical]"
+          python -c "import importlib.metadata as m, mujoco; assert m.version('mujoco') == mujoco.__version__"
       - name: Test
         run: python -m pytest tests -q
       - name: Lint
@@ -44,8 +45,8 @@ jobs:
       MPLBACKEND: Agg
       NUMBA_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Install optional integrations
@@ -54,7 +55,7 @@ jobs:
           python -m pip install -e ".[memory,decision,analysis,contact]" pytest build
           python -m pip install -r requirements-touchsim.txt
       - name: Verify optional packages are present
-        run: python -c "import pyactup, pyddm, SALib, touchsim, mujoco"
+        run: python -c "import importlib.metadata as m, pyactup, pyddm, SALib, touchsim, mujoco; assert m.version('mujoco') == mujoco.__version__"
       - name: Test native integrations
         run: >-
           python -m pytest -q

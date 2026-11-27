@@ -128,3 +128,23 @@ def test_current_head_orientation_rotates_inertial_measurements():
     acceleration, angular, _ = sensing.head_motion()
     np.testing.assert_allclose(acceleration, [-4.0, 0.0, 0.0], atol=1e-12)
     np.testing.assert_allclose(angular, [0.0, 0.0, -2.0], atol=1e-12)
+
+
+def test_body_sensing_ignores_torque_actuators_without_activation_state():
+    model = mujoco.MjModel.from_xml_string(
+        '<mujoco><option gravity="0 0 0"/><worldbody><body name="pelvis"/>'
+        '<body name="head" pos="0 0 1.6"><joint name="j" axis="0 0 1"/>'
+        '<geom size="0.1" mass="1"/></body></worldbody>'
+        '<actuator><motor name="BIClong" joint="j"/></actuator></mujoco>'
+    )
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    driver = SimpleNamespace(
+        model=model,
+        data=data,
+        config=SimpleNamespace(seat_offset=(0.0, 0.0, 0.0)),
+        motion=VehicleMotion(),
+    )
+    sensing = BodySensing(SimpleNamespace(driver=driver))
+    assert sensing.groups == {}
+    assert sensing.loads() == {}

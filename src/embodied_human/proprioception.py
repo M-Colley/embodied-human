@@ -129,7 +129,7 @@ class SpindleProprioception(Proprioception):
 
         self._model = model
         self.muscles = np.flatnonzero(
-            model.actuator_dyntype == mujoco.mjtDyn.mjDYN_MUSCLE
+            model.actuator_dyntype == int(mujoco.mjtDyn.mjDYN_MUSCLE)
         )
         scalar = (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE))
         joints = [j for j in range(model.njnt) if int(model.jnt_type[j]) in scalar]

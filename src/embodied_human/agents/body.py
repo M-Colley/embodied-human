@@ -80,7 +80,9 @@ class BodySensing:
                         muscle + ("_r" if side == "right" else "_l"),
                     ):
                         if name in names:
-                            found.append(int(model.actuator_actadr[names[name]]))
+                            act_adr = int(model.actuator_actadr[names[name]])
+                            if act_adr >= 0:
+                                found.append(act_adr)
                             break
                 if found:
                     self.groups[f"{group}_{side}"] = found
@@ -93,6 +95,8 @@ class BodySensing:
 
     def loads(self) -> dict[str, float]:
         """Mean activation per muscle group and side, 0-1."""
+        if self.driver.model.na == 0:
+            return {}
         act = self.driver.data.act
         return {
             group: float(np.mean(act[index])) for group, index in self.groups.items()
@@ -160,6 +164,30 @@ def _sensor_slice(mujoco: Any, model: Any, name: str | None, dim: int) -> slice 
         return None
     adr = int(model.sensor_adr[sid])
     return slice(adr, adr + dim)
+
+
+def _infer_flu_in_world(rest: np.ndarray, world_up: np.ndarray) -> np.ndarray:
+    """Resolve world FLU axes when no ``head_imu`` site is present.
+
+    OpenSim and ``myo_sim`` head bodies use local ``(+X, +Y, +Z)`` for
+    ``(anterior/forward, superior/up, right)`` even when the world is Z-up
+    (e.g. ``myofullbody`` facing ``-Y_world``). Standard MuJoCo Z-up FLU
+    bodies align local ``+Z`` with ``world_up`` and keep identity world FLU.
+    """
+    up_norm = float(np.linalg.norm(world_up))
+    up = (
+        world_up / up_norm
+        if up_norm > 1e-9
+        else np.array([0.0, 0.0, 1.0], dtype=float)
+    )
+    if float(np.dot(rest[:, 1], up)) > 0.9 and abs(float(np.dot(rest[:, 2], up))) < 0.2:
+        forward = rest[:, 0] - float(np.dot(rest[:, 0], up)) * up
+        fwd_norm = float(np.linalg.norm(forward))
+        if fwd_norm > 1e-9:
+            forward = forward / fwd_norm
+            left = np.cross(up, forward)
+            return np.column_stack((forward, left, up))
+    return np.eye(3, dtype=float)
 
 
 class MujocoHeadSensing:
@@ -253,7 +281,7 @@ class MujocoHeadSensing:
             ).reshape(3, 3)
             self._flu_in_world = site_mat @ self._sensor_to_head.T
         else:
-            self._flu_in_world = np.eye(3, dtype=float)
+            self._flu_in_world = _infer_flu_in_world(self._rest, self._world_up())
 
     def loads(self) -> dict[str, float]:
         """Mean muscle activation ``[0, 1]`` per discovered bilateral muscle group."""
@@ -329,9 +357,12 @@ class MujocoHeadSensing:
 
         mujoco.mj_objectAcceleration(model, data, obj_type, obj_id, rel_acc6, 0)
         mujoco.mj_objectVelocity(model, data, obj_type, obj_id, rel_vel6, 0)
-        # Subtract upward gravity that mj_objectAcceleration includes via qacc0/rne.
-        grav_w = np.asarray(model.opt.gravity, dtype=float)
-        a_rel = rel_acc6[3:] + grav_w
+        # Welded world bodies return zero from mj_objectAcceleration; articulated
+        # bodies return proper acceleration (a_rel - gravity).
+        if int(model.body_weldid[self.head]) == 0:
+            a_rel = np.zeros(3, dtype=float)
+        else:
+            a_rel = rel_acc6[3:] + np.asarray(model.opt.gravity, dtype=float)
         v_rel = rel_vel6[3:]
         w_rel = rel_vel6[:3]
 

@@ -160,8 +160,13 @@ def test_explicit_noise_uses_local_protocol_seed():
         ({"inertia": 1.5}, ValueError),
         ({"noise_sd": float("nan")}, ValueError),
         ({"noise_sd": -1.0}, ValueError),
+        ({"opacity": True}, ValueError),
+        ({"threshold": -0.1}, ValueError),
+        ({"automation_belief": 1.2}, ValueError),
     ],
 )
 def test_invalid_parameters_are_not_replaced_by_protocol_defaults(params, error):
+    with pytest.raises(error):
+        DecisionFieldTrust(**params)
     with pytest.raises(error):
         fit_kraus(choice=ModuleChoice("decision_field", params))
