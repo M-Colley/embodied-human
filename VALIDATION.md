@@ -1,5 +1,11 @@
 # Validation
 
+## Optional eyemodel vision integration on 2026-12-01
+
+Registered `vision="eyemodel"` (`EyeModelVision` in `src/embodied_human/vision/eyemodel.py`) against `tlangerak/eyemodel` revision `045eacba79c40ef5a96a550695fe61c30f2c2fe5` (MIT licence; pinned in `requirements-eyemodel.txt`). Core imports and `HumanConfig()` defaults remain unchanged (`FoveatedVision` Geisler and Perry, 1998; 113 default parameters unchanged in `docs/parameters.md`). `EyeModelVision.perceive` preserves `FoveatedVision.perceive`; `optical_mtf` and `retinal_response` invoke upstream lazily on CPU with deterministic seeds, restored `np.errstate()`, and preserved global NumPy random state. No RGC-to-perception decoder or benchmark improvement is claimed.
+
+Ruff (`src tests examples`), mypy (`src/embodied_human --ignore-missing-imports`, 71 source files), and `pytest tests/test_eyemodel.py tests/test_modules.py tests/test_vision_benchmark.py tests/test_benchmark_cli.py -q` passed under Python 3.13.13, NumPy 2.5.4, SciPy 1.18.1, PyTorch 2.11.0+cu128, and Warp 1.19.0.
+
 ## External following headway comparison on 2026-11-18
 
 The 1.2 s desired time headway failed transfer from the US 101 development tracks to the 24 TGSIM tracks. Each profile used the same CARLA 1.0 C3 surrogate, acceleration inverse and 114 muscle MyoSuite body. The 1.6 s reference completed 45 of 48 episodes. The candidate completed 43. Road departure accounted for all eight incomplete episodes. Across the 21 fully paired tracks, gap RMSE increased from 3.299 to 3.754 m. The mean paired change was +0.455 m (95% acquisition run percentile interval [−0.355, 1.110]). The candidate failed the completion, coverage, gap accuracy and directional error checks. [Protocol, commands and recordings](evidence/headway-transfer-2026-11-18/README.md)
