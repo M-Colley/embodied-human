@@ -9,7 +9,7 @@ python -m pip install -e .
 python -m pip install -r requirements-eyemodel.txt
 ```
 
-`eyemodel` is not currently distributed on PyPI. `requirements-eyemodel.txt` therefore pins Git revision `045eacba79c40ef5a96a550695fe61c30f2c2fe5`, which requires Git and network access during this opt-in installation. Core imports and the default human continue to require only NumPy and SciPy. Keeping the direct Git reference in a separate requirements file preserves PyPI-compatible package metadata.
+`eyemodel` is not currently distributed on PyPI, and while `tlangerak/eyemodel` remains private, cloning it requires Git credentials with read access to that repository (in hosted CI, the optional live check runs when `EYEMODEL_TOKEN` is configured and is skipped otherwise). `requirements-eyemodel.txt` pins Git revision `045eacba79c40ef5a96a550695fe61c30f2c2fe5`. Core imports and the default human continue to require only NumPy and SciPy. Keeping the direct Git reference in a separate requirements file preserves PyPI-compatible package metadata.
 
 ```python
 import numpy as np

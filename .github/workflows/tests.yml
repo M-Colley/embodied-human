@@ -49,18 +49,23 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install optional integrations
+        env:
+          EYEMODEL_TOKEN: ${{ secrets.EYEMODEL_TOKEN }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[memory,decision,analysis,contact]" pytest build
           python -m pip install -r requirements-touchsim.txt
-          if [ "${{ matrix.python }}" != "3.10" ]; then
+          if [ "${{ matrix.python }}" != "3.10" ] && [ -n "${EYEMODEL_TOKEN}" ]; then
+            git config --global url."https://x-access-token:${EYEMODEL_TOKEN}@github.com/tlangerak/eyemodel".insteadOf "https://github.com/tlangerak/eyemodel"
             python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
             python -m pip install -r requirements-eyemodel.txt
           fi
       - name: Verify optional packages are present
+        env:
+          EYEMODEL_TOKEN: ${{ secrets.EYEMODEL_TOKEN }}
         run: |
           python -c "import pyactup, pyddm, SALib, touchsim, mujoco"
-          if [ "${{ matrix.python }}" != "3.10" ]; then
+          if [ "${{ matrix.python }}" != "3.10" ] && [ -n "${EYEMODEL_TOKEN}" ]; then
             python -c "import vision"
           fi
       - name: Test native integrations
