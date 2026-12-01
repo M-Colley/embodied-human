@@ -53,8 +53,16 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[memory,decision,analysis,contact]" pytest build
           python -m pip install -r requirements-touchsim.txt
+          if [ "${{ matrix.python }}" != "3.10" ]; then
+            python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+            python -m pip install -r requirements-eyemodel.txt
+          fi
       - name: Verify optional packages are present
-        run: python -c "import pyactup, pyddm, SALib, touchsim, mujoco"
+        run: |
+          python -c "import pyactup, pyddm, SALib, touchsim, mujoco"
+          if [ "${{ matrix.python }}" != "3.10" ]; then
+            python -c "import vision"
+          fi
       - name: Test native integrations
         run: >-
           python -m pytest -q
@@ -62,6 +70,7 @@ jobs:
           tests/test_decision.py
           tests/test_sensitivity.py
           tests/test_touchsim.py
+          tests/test_eyemodel.py
           tests/test_touch_contact.py
           tests/test_experiment_protocols.py
           tests/test_experiments.py
@@ -91,5 +100,7 @@ jobs:
               names = sdist.getnames()
               assert any(n.endswith("/src/" + notice) for n in names)
               assert any(n.endswith("/requirements-touchsim.txt") for n in names)
+              assert any(n.endswith("/requirements-eyemodel.txt") for n in names)
+              assert any(n.endswith("/docs/eyemodel.md") for n in names)
               assert any(n.endswith("/docs/contact-sensing.md") for n in names)
           PY

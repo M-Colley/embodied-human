@@ -36,7 +36,7 @@ everything else fixed, and show what changes in the integrated behaviour.
 
 ## What is included
 
-**Modules.** Sixteen categories cover the senses (`eyes`, `vision`, `objects`, `hearing`, `touch`, `vestibular`, `proprioception`), cognition (`attention`, `memory`, `estimator`, `response`), action (`motor`, `fatigue`) and experience (`affect`, `risk`, `trust`). Each has an interface and a cited baseline. Alternatives include SEEV attention and the ISO motion sickness dose, native [PyACTUp memory and PyDDM choices](docs/model-integrations.md), the [TouchSim afferent pathway](docs/touchsim.md), and [contact maps on the existing MuJoCo body](docs/contact-sensing.md).
+**Modules.** Sixteen categories cover the senses (`eyes`, `vision`, `objects`, `hearing`, `touch`, `vestibular`, `proprioception`), cognition (`attention`, `memory`, `estimator`, `response`), action (`motor`, `fatigue`) and experience (`affect`, `risk`, `trust`). Each has an interface and a cited baseline. Alternatives include SEEV attention and the ISO motion sickness dose, native [PyACTUp memory and PyDDM choices](docs/model-integrations.md), the [TouchSim afferent pathway](docs/touchsim.md), [eyemodel optics and retinal pathways](docs/eyemodel.md), and [contact maps on the existing MuJoCo body](docs/contact-sensing.md).
 
 **Parameter sources.** The default human and driver have 113 parameters: 12 measured, 5 set by standards, 52 fitted, 4 derived and 40 assumed. [The generated table](docs/parameters.md) records their sources. Optional adapters expose their own provenance. Their additional task and numerical settings are labelled assumed.
 
@@ -52,7 +52,7 @@ everything else fixed, and show what changes in the integrated behaviour.
 
 **Contributing.** [The contributor guide](CONTRIBUTING.md) covers module interfaces, parameter sources, tests, scientific evaluation roles, optional backends and automated benchmark comparisons.
 
-Human reference data consist of published aggregates. The package includes an attributed MIT subset of MIMo for contact sampling and force allocation; optional PyACTUp, PyDDM, TouchSim and SALib computations use their installed upstream packages. [The licensing description](#relation-to-other-work) identifies that included code and its retained notice.
+Human reference data consist of published aggregates. The package includes an attributed MIT subset of MIMo for contact sampling and force allocation; optional PyACTUp, PyDDM, TouchSim, eyemodel and SALib computations use their installed upstream packages. [The licensing description](#relation-to-other-work) identifies that included code and its retained notice.
 
 ## What was replicated
 
