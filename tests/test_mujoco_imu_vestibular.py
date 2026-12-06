@@ -175,3 +175,41 @@ def test_mujoco_head_sensing_composes_moving_base_and_drives_tracker() -> None:
         c_val, m_val = tracker.step(model.opt.timestep, *sensing.head_motion())
     assert float(c_val) > 0.0
     assert float(m_val) > 0.0
+
+
+def test_mujoco_head_sensing_infers_opensim_anatomical_head_frame_without_imu() -> None:
+    mujoco = pytest.importorskip("mujoco")
+    from embodied_human.agents.body import MujocoHeadSensing
+
+    # OpenSim / myo_sim myofullbody convention: local (+X, +Y, +Z) = (fwd, up, right)
+    # placed in a Z-up world facing -Y_world: xmat columns are [-Y_w, +Z_w, -X_w].
+    xml = """
+    <mujoco>
+      <option gravity="0 0 -9.81"/>
+      <worldbody>
+        <body name="head" pos="0.0 0.2 1.6" xyaxes="0 -1 0 0 0 1">
+          <geom size="0.09" mass="4.5"/>
+        </body>
+      </worldbody>
+    </mujoco>
+    """
+    model = mujoco.MjModel.from_xml_string(xml)
+    data = mujoco.MjData(model)
+    sensing = MujocoHeadSensing((model, data))
+    assert not sensing.has_imu_sensors
+    # Forward in world is -Y_world; left in world is +X_world; up is +Z_world.
+    # Also exercises nv == 0 where mj_rnePostConstraint leaves cacc[0] at zero.
+    accel, omega, grav = sensing.head_motion(
+        base_lin_acc=(3.0, -2.0, 0.5),
+        base_ang_vel=(0.0, 0.0, 1.25),
+        pivot=(0.0, 0.2, 1.6),
+    )
+    np.testing.assert_allclose(accel, [2.0, 3.0, 0.5], atol=1e-12)
+    np.testing.assert_allclose(omega, [0.0, 0.0, 1.25], atol=1e-12)
+    np.testing.assert_allclose(grav, [0.0, 0.0, GRAVITY], atol=1e-12)
+    # With origin pivot, r = (0, 0.2, 1.6) adds -1.25^2 * 0.2 y_w = +0.3125 fwd.
+    accel_origin, _, _ = sensing.head_motion(
+        base_lin_acc=(3.0, -2.0, 0.5),
+        base_ang_vel=(0.0, 0.0, 1.25),
+    )
+    np.testing.assert_allclose(accel_origin, [2.3125, 3.0, 0.5], atol=1e-12)

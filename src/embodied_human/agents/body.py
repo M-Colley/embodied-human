@@ -26,10 +26,11 @@ from typing import Any
 
 import numpy as np
 
+from .._myo_sim import ensure_supported_myo_sim_if_loaded
 from ..vestibular import GRAVITY, RUB_TO_FLU, imu_to_head_kinematics
 
-#: Muscle groups of myosuite-carla's driving muscles, by actuator name
-#: (left-side actuators end in ``_l``).
+#: Muscle groups of myo_sim >= 0.3 driving muscles, by base actuator name
+#: (bilateral actuators carry ``_r`` and ``_l`` suffixes).
 MUSCLE_GROUPS = {
     "elbow": (
         "TRIlong",
@@ -62,6 +63,7 @@ class BodySensing:
         import mujoco
         from myosuite_carla.vehicle_loads import carla_vector_to_cockpit
 
+        ensure_supported_myo_sim_if_loaded()
         self.driver = env.driver
         model = self.driver.model
         self.head = int(model.body(head).id)
@@ -71,16 +73,21 @@ class BodySensing:
         self.groups: dict[str, list[int]] = {}
         names = {model.actuator(i).name: i for i in range(model.nu)}
         for group, muscles in MUSCLE_GROUPS.items():
-            for side, suffix in (("right", ""), ("left", "_l")):
+            for side, suffix in (("right", "_r"), ("left", "_l")):
                 found = []
                 for muscle in muscles:
-                    # Ankle muscles carry _r/_l; arm muscles only mark the left.
-                    for name in (
-                        muscle + suffix,
-                        muscle + ("_r" if side == "right" else "_l"),
-                    ):
+                    # myo_sim >= 0.3 uses explicit _r/_l suffixes; bare right-side
+                    # names are kept only for standalone MuJoCo XML unit fixtures.
+                    candidates = (
+                        (muscle + suffix, muscle)
+                        if side == "right"
+                        else (muscle + suffix,)
+                    )
+                    for name in candidates:
                         if name in names:
-                            found.append(int(model.actuator_actadr[names[name]]))
+                            act_adr = int(model.actuator_actadr[names[name]])
+                            if act_adr >= 0:
+                                found.append(act_adr)
                             break
                 if found:
                     self.groups[f"{group}_{side}"] = found
@@ -93,6 +100,8 @@ class BodySensing:
 
     def loads(self) -> dict[str, float]:
         """Mean activation per muscle group and side, 0-1."""
+        if self.driver.model.na == 0:
+            return {}
         act = self.driver.data.act
         return {
             group: float(np.mean(act[index])) for group, index in self.groups.items()
@@ -128,7 +137,27 @@ class BodySensing:
 
 _EXTENDED_MUSCLE_GROUPS: dict[str, tuple[str, ...]] = {
     **MUSCLE_GROUPS,
-    "shoulder": ("DELT1", "DELT2", "DELT3", "SUPSP", "INFSP", "SUBSC", "TMIN"),
+    "shoulder": (
+        "DELT1",
+        "DELT2",
+        "DELT3",
+        "SUPSP1",
+        "SUPSP2",
+        "INFSP1",
+        "INFSP2",
+        "SUBSC1",
+        "SUBSC2",
+        "SUBSC3",
+        "TMIN",
+    ),
+    "neck": (
+        "stern_mast",
+        "cleid_mast",
+        "cleid_occ",
+        "splen_cap_sklthx",
+        "semi_cap_sklthx",
+        "rectcap_post_maj",
+    ),
 }
 
 
@@ -162,6 +191,31 @@ def _sensor_slice(mujoco: Any, model: Any, name: str | None, dim: int) -> slice 
     return slice(adr, adr + dim)
 
 
+def _infer_flu_in_world(rest: np.ndarray, world_up: np.ndarray) -> np.ndarray:
+    """Resolve world FLU axes when no ``head_imu`` site is present.
+
+    OpenSim and ``myo_sim`` head bodies use local ``(+X, +Y, +Z)`` for
+    ``(anterior/forward, superior/up, right)`` even when the world is Z-up
+    (e.g. ``myofullbody`` facing ``-Y_world``). Standard MuJoCo Z-up FLU
+    bodies align local ``+Z`` with ``world_up`` and keep identity world FLU.
+    """
+    up_norm = float(np.linalg.norm(world_up))
+    up = (
+        world_up / up_norm if up_norm > 1e-9 else np.array([0.0, 0.0, 1.0], dtype=float)
+    )
+    if (
+        float(np.dot(rest[:, 1], up)) > 0.7
+        and abs(float(np.dot(rest[:, 2], up))) < 0.35
+    ):
+        forward = rest[:, 0] - float(np.dot(rest[:, 0], up)) * up
+        fwd_norm = float(np.linalg.norm(forward))
+        if fwd_norm > 1e-9:
+            forward = forward / fwd_norm
+            left = np.cross(up, forward)
+            return np.column_stack((forward, left, up))
+    return np.eye(3, dtype=float)
+
+
 class MujocoHeadSensing:
     """Read head kinematics (from ``head_imu`` sensors or body CoM) and muscle loads.
 
@@ -184,6 +238,7 @@ class MujocoHeadSensing:
     ) -> None:
         import mujoco
 
+        ensure_supported_myo_sim_if_loaded()
         self._target = target
         self.model, self.data = _resolve_model_and_data(target)
         self._mujoco = mujoco
@@ -221,13 +276,15 @@ class MujocoHeadSensing:
         self.groups: dict[str, list[int]] = {}
         names = {self.model.actuator(i).name: i for i in range(self.model.nu)}
         for group, muscles in _EXTENDED_MUSCLE_GROUPS.items():
-            for side, suffix in (("right", ""), ("left", "_l")):
+            for side, suffix in (("right", "_r"), ("left", "_l")):
                 found = []
                 for muscle in muscles:
-                    for cand in (
-                        muscle + suffix,
-                        muscle + ("_r" if side == "right" else "_l"),
-                    ):
+                    candidates = (
+                        (muscle + suffix, muscle)
+                        if side == "right"
+                        else (muscle + suffix,)
+                    )
+                    for cand in candidates:
                         if cand in names:
                             act_adr = int(self.model.actuator_actadr[names[cand]])
                             if act_adr >= 0:
@@ -243,7 +300,18 @@ class MujocoHeadSensing:
     def reset(self) -> None:
         """Capture rest head orientation and world-frame FLU reference axes."""
         self._refresh_data_ref()
-        self._mujoco.mj_forward(self.model, self.data)
+        m, d, mj = self.model, self.data, self._mujoco
+        installed_compliant = (
+            m.nuser_actuator >= 11
+            and np.any(m.actuator_user[:, 0] == 1.0)
+            and np.any(m.actuator_gaintype == int(mj.mjtGain.mjGAIN_FIXED))
+        )
+        if installed_compliant:
+            mj.mj_kinematics(m, d)
+            mj.mj_comPos(m, d)
+            mj.mj_comVel(m, d)
+        else:
+            mj.mj_forward(m, d)
         self._rest = np.array(self.data.xmat[self.head], dtype=float).reshape(3, 3)
         if self._explicit_flu_in_world is not None:
             self._flu_in_world = self._explicit_flu_in_world.copy()
@@ -253,7 +321,7 @@ class MujocoHeadSensing:
             ).reshape(3, 3)
             self._flu_in_world = site_mat @ self._sensor_to_head.T
         else:
-            self._flu_in_world = np.eye(3, dtype=float)
+            self._flu_in_world = _infer_flu_in_world(self._rest, self._world_up())
 
     def loads(self) -> dict[str, float]:
         """Mean muscle activation ``[0, 1]`` per discovered bilateral muscle group."""
@@ -329,9 +397,12 @@ class MujocoHeadSensing:
 
         mujoco.mj_objectAcceleration(model, data, obj_type, obj_id, rel_acc6, 0)
         mujoco.mj_objectVelocity(model, data, obj_type, obj_id, rel_vel6, 0)
-        # Subtract upward gravity that mj_objectAcceleration includes via qacc0/rne.
-        grav_w = np.asarray(model.opt.gravity, dtype=float)
-        a_rel = rel_acc6[3:] + grav_w
+        # Welded world bodies return zero from mj_objectAcceleration; articulated
+        # bodies return proper acceleration (a_rel - gravity).
+        if int(model.body_weldid[self.head]) == 0:
+            a_rel = np.zeros(3, dtype=float)
+        else:
+            a_rel = rel_acc6[3:] + np.asarray(model.opt.gravity, dtype=float)
         v_rel = rel_vel6[3:]
         w_rel = rel_vel6[:3]
 

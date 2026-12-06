@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from .._myo_sim import require_myo_sim
 from ..core import Human
 from .benchmarks import Result, benchmark
 from .protocol import protocol_seed, protocol_seeds
@@ -24,6 +25,11 @@ def _driving_env(scenario: Any) -> Any:
 
 
 def _available(result: Result) -> bool:
+    try:
+        require_myo_sim()
+    except ImportError as error:
+        result.skipped = f"needs myo-sim >= 0.3.0: {error}"
+        return False
     try:
         import myosuite_carla  # noqa: F401
         from myosuite.core.model_builder import ModelBuilder  # noqa: F401

@@ -130,10 +130,13 @@ jobs:
         if: matrix.suite == 'full'
         run: |
           python - <<'PY'
+          import importlib.metadata as metadata
+          import mujoco
           from myosuite_carla.driving_env import make_driving_env
           from myosuite_carla.scenario import Scenario
           from myosuite_carla.vehicle_model import SurrogateVehicle
 
+          assert metadata.version("mujoco") == mujoco.__version__
           env = make_driving_env(Scenario(name="ci_preflight", duration=0.1))
           try:
               assert isinstance(env.vehicle, SurrogateVehicle)

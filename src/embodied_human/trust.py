@@ -23,6 +23,7 @@ only while driving manually (Gao and Lee's mode-dependent case).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
@@ -86,10 +87,32 @@ class TrustParameters(Parameters):
     }
 
     def __post_init__(self) -> None:
+        for name in (
+            "opacity",
+            "prior_pull",
+            "noise_sd",
+            "inertia",
+            "threshold",
+            "automation_belief",
+            "manual_belief",
+        ):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"trust parameter {name!r} must be a finite number")
         if self.opacity < 1 or self.prior_pull < 1:
             raise ValueError("opacity and prior_pull must be at least 1")
+        if self.noise_sd < 0:
+            raise ValueError("trust noise_sd must be nonnegative")
+        if self.threshold < 0:
+            raise ValueError("threshold must be nonnegative")
         if not 0 <= self.inertia <= 1:
             raise ValueError("inertia must lie in [0, 1]")
+        if not 0 <= self.automation_belief <= 1 or not 0 <= self.manual_belief <= 1:
+            raise ValueError("initial capability beliefs must lie in [0, 1]")
 
 
 class Trust(Module):

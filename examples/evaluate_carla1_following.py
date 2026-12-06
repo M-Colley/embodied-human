@@ -7,7 +7,7 @@ import json
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from statistics import mean
@@ -102,7 +102,7 @@ def prepare(design: dict[str, Any], data: Path, manifest: Path, out: Path) -> No
     write(
         out / "frozen-inputs.json",
         {
-            "frozen_utc": datetime.now(timezone.utc).isoformat(),
+            "frozen_utc": datetime.now(UTC).isoformat(),
             "runtime_identity": runtime_identity(),
             "source_sha256": digest,
             "source_manifest_sha256": file_sha256(manifest),
