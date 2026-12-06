@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from ._myo_sim import ensure_supported_myo_sim_if_loaded
 from ._vendor.mimo_touch import (
     box_points,
     cylinder_points,
@@ -198,8 +199,10 @@ class ContactMapTouch(VibrotactileTouch):
             import mujoco
         except ModuleNotFoundError as exc:
             raise ImportError(
-                "contact sensing requires MuJoCo: python -m pip install 'mujoco>=3.7'"
+                "contact sensing requires MuJoCo: "
+                "python -m pip install 'mujoco>=3.16,<5'"
             ) from exc
+        ensure_supported_myo_sim_if_loaded()
         if not isinstance(model, mujoco.MjModel) or not isinstance(data, mujoco.MjData):
             raise TypeError("bind requires an MjModel and its MjData")
         if data.model is not model:

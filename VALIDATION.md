@@ -1,5 +1,20 @@
 # Validation
 
+## Exclusive myo-sim 0.3.0 and newer support on 2026-12-06
+
+The package now requires Python `>= 3.11`, MuJoCo `>= 3.16,<5` and `myo-sim >= 0.3.0` for all musculoskeletal integrations and rejects earlier `myo-sim` releases at runtime. Specifically, `embodied_human._myo_sim` enforces `MIN_MYO_SIM_VERSION = (0, 3)` across `BodySensing`, `MujocoHeadSensing`, `SpindleProprioception.bind`, `ContactMapTouch.bind` and integrated driving protocols while keeping core imports independent of optional physics packages. Furthermore, `MujocoHeadSensing` maps `myo_sim` `0.3` subdivided rotator-cuff heads (`SUPSP1`, `SUPSP2`, `INFSP1`, `INFSP2`, `SUBSC1`, `SUBSC2`, `SUBSC3`), bilateral cervical muscles (`stern_mast`, `cleid_mast`, `cleid_occ`, `splen_cap_sklthx`, `semi_cap_sklthx`, `rectcap_post_maj`) and pitched OpenSim head frames, and refreshes kinematics with `mj_kinematics`, `mj_comPos` and `mj_comVel` when `CompliantTendons` is installed so series-elastic actuator forces remain intact. Likewise, `SpindleProprioception` excludes intra-abdominal pressure unloaders (`iap_*`), converts `mjJNT_BALL` shoulder joints (`gh_joint_r`, `gh_joint_l`, `acromioclavicular_r`, `acromioclavicular_l`) into three-axis angular displacements via `mju_subQuat`, and reads series-elastic fibre lengths and velocities from `myo_sim.compliant` when active. Finally, `reporting.py` records `myo_sim` runtime source hashes and Git revisions alongside `embodied_human`, `myosuite_carla`, `myosuite` and `embodied_ui`.
+
+All tests, static checks, builds and physical benchmark comparisons passed on Windows Python `3.12.16` against `myo-sim` `0.3.0.dev0` (`89c720284877e76972f387654af731c304c8dd95`), `mujoco==3.17.0`, `mjviser==0.0.16`, `MyoSuite==3.1.0`, `embodied-ui` (`605862bd551401bfce91afb4afcf280b2bef98fd`) and `myosuite-carla` `0.2.0` (`2a1d933e77253c8d0ad57ed41db73e917b570bd9`). The complete test suite passed `614` tests with zero skips in `125.85 s`, including four dedicated `myo-sim >= 0.3.0` guard, head-sensing, compliant-spindle and hand-contact tests. In addition, Ruff passed across `src`, `tests` and `examples`, mypy passed across all `71` source files, and both wheel and source distributions built cleanly. Comparing `driving.surt_glances`, `driving.takeover` and `motor.touch_tapping` against `evidence/benchmark-baseline.json` produced zero regressions, zero skips and zero incomparable metrics (`driving.takeover_time = 2.865 s`, `driving.mean_offroad_glance = 0.930222 s`, `motor.touch_throughput = 6.28071 bits/s`).
+
+```powershell
+python -m uv pip install --no-deps --editable ..\myo_sim-v0.3 --python .venv\Scripts\python.exe
+.venv\Scripts\python.exe -m pytest tests -q
+.venv\Scripts\python.exe -m ruff check src tests examples
+.venv\Scripts\python.exe -m mypy src/embodied_human --ignore-missing-imports
+.venv\Scripts\python.exe -m embodied_human.bench --only driving.surt_glances driving.takeover motor.touch_tapping --compare evidence/benchmark-baseline.json
+.venv\Scripts\python.exe -m build
+```
+
 ## Underlying repository audit and MuJoCo compatibility fixes on 2026-11-27
 
 The package and continuous integration pins now guard against breaking upstream changes across MuJoCo, mjviser, MyoSuite and OpenSim head models while preserving all baseline defaults and benchmark scores. Specifically, `BodySensing` skips stateless MuJoCo actuators with `actuator_actadr < 0` and returns an empty activation dictionary when `model.na == 0`. Similarly, `MujocoHeadSensing` infers anatomical OpenSim head axes when `head_imu` sensors are absent and omits gravity addition when `body_weldid == 0` causes `mj_objectAcceleration` to return zero. In addition, `proprioception.py` casts `mjtDyn.mjDYN_MUSCLE` to `int` before NumPy scalar comparison, `TrustParameters` rejects boolean and nonfinite inputs, `reporting.py` tracks `mujoco-core`, `mjviser` and `gymnasium`, and `.github/requirements-benchmarks-full.txt` pins `mjviser<0.0.17` alongside `myo-sim==0.2.5`, `myosuite==3.1.0` and `myosuite-carla` revision `5eec98d9c0db072e5df3893817672eb490f6f81c`.

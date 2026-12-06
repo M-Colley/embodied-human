@@ -36,7 +36,7 @@ def test_runtime_sources_record_import_origin_without_importing_optional_package
     loaded = ModuleType("myosuite")
     loaded.__file__ = str(origin)
     monkeypatch.setitem(sys.modules, "myosuite", loaded)
-    for name in ("embodied_human", "myosuite_carla", "embodied_ui"):
+    for name in ("embodied_human", "myosuite_carla", "myo_sim", "embodied_ui"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     lookups = []
 
@@ -83,7 +83,13 @@ def test_runtime_sources_use_find_spec_and_tolerate_missing_git(
 ):
     origin = tmp_path / "__init__.py"
     origin.write_text("value = 1\n")
-    for name in ("embodied_human", "myosuite_carla", "myosuite", "embodied_ui"):
+    for name in (
+        "embodied_human",
+        "myosuite_carla",
+        "myosuite",
+        "myo_sim",
+        "embodied_ui",
+    ):
         monkeypatch.delitem(sys.modules, name, raising=False)
 
     def find_spec(name):

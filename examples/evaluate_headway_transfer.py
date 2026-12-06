@@ -8,7 +8,7 @@ import multiprocessing
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from statistics import mean
@@ -174,7 +174,7 @@ def prepare(
     write(
         out / "inputs.json",
         {
-            "frozen_utc": datetime.now(timezone.utc).isoformat(),
+            "frozen_utc": datetime.now(UTC).isoformat(),
             "stage": stage,
             "design": design,
             "dataset_id": dataset,

@@ -16,7 +16,7 @@ import math
 import sys
 import traceback
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -528,7 +528,7 @@ def run_campaign(
     campaign: dict[str, Any] = {
         "schema_version": 1,
         "status": "running",
-        "started_utc": datetime.now(timezone.utc).isoformat(),
+        "started_utc": datetime.now(UTC).isoformat(),
         "input_registry": {"path": str(inputs.resolve()), "sha256": _sha256(inputs)},
         "configuration": {
             "fit": fit,
@@ -652,7 +652,7 @@ def run_campaign(
         if all(r["status"] in processed for r in campaign["datasets"].values())
         else "partial"
     )
-    campaign["finished_utc"] = datetime.now(timezone.utc).isoformat()
+    campaign["finished_utc"] = datetime.now(UTC).isoformat()
     campaign["dataset_status_counts"] = {
         status: sum(r["status"] == status for r in campaign["datasets"].values())
         for status in sorted({r["status"] for r in campaign["datasets"].values()})

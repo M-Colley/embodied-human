@@ -15,7 +15,7 @@ import time
 import zipfile
 from collections import Counter
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -158,7 +158,13 @@ def _file_sha256(path: Path) -> str:
 def runtime_sources() -> dict[str, dict[str, Any]]:
     """Identify import sources independently of installed distribution metadata."""
     sources: dict[str, dict[str, Any]] = {}
-    for name in ("embodied_human", "myosuite_carla", "myosuite", "embodied_ui"):
+    for name in (
+        "embodied_human",
+        "myosuite_carla",
+        "myosuite",
+        "myo_sim",
+        "embodied_ui",
+    ):
         try:
             loaded = sys.modules.get(name)
             origin = getattr(loaded, "__file__", None)
@@ -542,7 +548,7 @@ def write_bundle(
     ]
     manifest = {
         "schema_version": SCHEMA_VERSION,
-        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "created_utc": datetime.now(UTC).isoformat(),
         "environment": environment,
         "replay": dict(replay),
         "replay_argv": argv,
@@ -600,9 +606,7 @@ def load_replay(
     current = current_environment["dependencies"]
     required.update(saved)
     required.update(current)
-    mismatches = [
-        name for name in required if saved.get(name) != current.get(name)
-    ]
+    mismatches = [name for name in required if saved.get(name) != current.get(name)]
     if mismatches and not allow_environment_mismatch:
         raise ValueError(
             "dependency versions differ: "
