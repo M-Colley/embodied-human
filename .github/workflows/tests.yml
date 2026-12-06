@@ -50,11 +50,25 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install optional integrations
+        env:
+          EYEMODEL_TOKEN: ${{ secrets.EYEMODEL_TOKEN }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[memory,decision,analysis,contact]" pytest build
           python -m pip install -r requirements-touchsim.txt
+          if [ "${{ matrix.python }}" != "3.10" ] && [ -n "${EYEMODEL_TOKEN}" ]; then
+            git config --global url."https://x-access-token:${EYEMODEL_TOKEN}@github.com/tlangerak/eyemodel".insteadOf "https://github.com/tlangerak/eyemodel"
+            python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+            python -m pip install -r requirements-eyemodel.txt
+          fi
       - name: Verify optional packages are present
+        env:
+          EYEMODEL_TOKEN: ${{ secrets.EYEMODEL_TOKEN }}
+        run: |
+          python -c "import pyactup, pyddm, SALib, touchsim, mujoco"
+          if [ "${{ matrix.python }}" != "3.10" ] && [ -n "${EYEMODEL_TOKEN}" ]; then
+            python -c "import vision"
+          fi
         run: python -c "import importlib.metadata as m, pyactup, pyddm, SALib, touchsim, mujoco; assert m.version('mujoco') == mujoco.__version__"
       - name: Test native integrations
         run: >-
@@ -63,6 +77,7 @@ jobs:
           tests/test_decision.py
           tests/test_sensitivity.py
           tests/test_touchsim.py
+          tests/test_eyemodel.py
           tests/test_touch_contact.py
           tests/test_experiment_protocols.py
           tests/test_experiments.py
@@ -92,5 +107,7 @@ jobs:
               names = sdist.getnames()
               assert any(n.endswith("/src/" + notice) for n in names)
               assert any(n.endswith("/requirements-touchsim.txt") for n in names)
+              assert any(n.endswith("/requirements-eyemodel.txt") for n in names)
+              assert any(n.endswith("/docs/eyemodel.md") for n in names)
               assert any(n.endswith("/docs/contact-sensing.md") for n in names)
           PY
