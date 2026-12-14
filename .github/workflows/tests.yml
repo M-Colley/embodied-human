@@ -65,11 +65,10 @@ jobs:
         env:
           EYEMODEL_TOKEN: ${{ secrets.EYEMODEL_TOKEN }}
         run: |
-          python -c "import pyactup, pyddm, SALib, touchsim, mujoco"
+          python -c "import importlib.metadata as m, pyactup, pyddm, SALib, touchsim, mujoco; assert m.version('mujoco') == mujoco.__version__"
           if [ "${{ matrix.python }}" != "3.10" ] && [ -n "${EYEMODEL_TOKEN}" ]; then
             python -c "import vision"
           fi
-        run: python -c "import importlib.metadata as m, pyactup, pyddm, SALib, touchsim, mujoco; assert m.version('mujoco') == mujoco.__version__"
       - name: Test native integrations
         run: >-
           python -m pytest -q
