@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.14"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -21,8 +21,8 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          # Touch tasks need embodied-ui; driving tests (myosuite-carla) are skipped.
-          python -m pip install "embodied-ui @ git+https://github.com/M-Colley/embodied-ui"
+          # Touch tasks need embodied-ui (pinned to MuJoCo 4 compatible revision); driving tests (myosuite-carla) are skipped.
+          python -m pip install "embodied-ui @ git+https://github.com/M-Colley/embodied-ui.git@e92c6ca2cdc266eac7f40697450e225e9b5a3f31"
           python -m pip install -e ".[test,lint,experience,empirical]"
           python -c "import importlib.metadata as m, mujoco; assert m.version('mujoco') == mujoco.__version__"
       - name: Test
