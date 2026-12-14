@@ -38,7 +38,12 @@ driving = ["myosuite-carla>=0.2.0", "embodied-ui>=0.1", "mujoco>=3.16,<5"]
 empirical = ["pandas>=3.1", "pyarrow>=26", "openpyxl>=3.1.5", "matplotlib>=3.11"]
 # Emotion recognition (scikit-learn) and loudness of waveforms (MoSQITo,
 # which imports matplotlib without declaring it).
-experience = ["scikit-learn>=1.10", "mosqito>=1.2.1", "matplotlib>=3.11"]
+experience = [
+    "scikit-learn>=1.10; python_version >= '3.12'",
+    "scikit-learn>=1.9; python_version < '3.12'",
+    "mosqito>=1.2.1",
+    "matplotlib>=3.11",
+]
 memory = ["pyactup>=2.2.5,<2.3"]
 decision = ["pyddm>=0.9,<0.10"]
 analysis = ["SALib>=1.6,<2"]
@@ -47,7 +52,8 @@ test = [
     "pytest>=9.2",
     "build>=1.6",
     "mujoco>=3.16,<5",
-    "scikit-learn>=1.10",
+    "scikit-learn>=1.10; python_version >= '3.12'",
+    "scikit-learn>=1.9; python_version < '3.12'",
     "mosqito>=1.2.1",
     "matplotlib>=3.11",
     # Executes the tutorial notebook.
