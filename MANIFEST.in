@@ -1,4 +1,5 @@
 include requirements-touchsim.txt
+include requirements-eyemodel.txt
 include VALIDATION.md
 include CITATION.cff
 include CONTRIBUTING.md
