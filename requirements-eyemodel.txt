@@ -1,4 +1,4 @@
 # Optional upstream integration; install from a source checkout or sdist with:
 # python -m pip install -r requirements-eyemodel.txt
 # This exact revision includes the verified MIT licence.
-vision @ git+https://github.com/tlangerak/eyemodel.git@045eacba79c40ef5a96a550695fe61c30f2c2fe5
+vision @ git+https://github.com/tlangerak/eyemodel.git@3b8d21715833ba74eb5dd3bcb2381e51dbf857d8

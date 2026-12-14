@@ -16,10 +16,13 @@ from .foveation import FoveatedVision, FoveationParameters
 
 _EYEMODEL_SOURCE = (
     "https://github.com/tlangerak/eyemodel/blob/"
-    "045eacba79c40ef5a96a550695fe61c30f2c2fe5/"
+    "3b8d21715833ba74eb5dd3bcb2381e51dbf857d8/"
 )
 
 _DIFFRACTION_MODES = ("wave", "hurb", "none")
+_RGC_CALIBRATIONS = ("watson2014", "matched_curcio")
+_SUBUNIT_MODES = ("none", "half_wave", "softplus")
+_EYE_SIDES = ("right", "left")
 
 
 @dataclass(frozen=True)
@@ -27,18 +30,22 @@ class EyeModelParameters(FoveationParameters):
     """Geisler-Perry foveation baseline plus deterministic eyemodel protocol settings.
 
     ``perceive`` continues to execute the inherited Geisler and Perry (1998)
-    contrast-threshold pyramid. Only ``optical_mtf`` and ``retinal_response``
-    invoke the optional ``vision`` (``eyemodel``) package.
+    contrast-threshold pyramid. Only ``optical_mtf``, ``retinal_response``,
+    ``l2_vergence_rotation``, and ``partition_eye_head_gaze`` invoke the
+    optional ``vision`` (``eyemodel``) package.
     """
 
     fov_deg: float = 4.0
     accommodation_diopters: float = 1.0
+    refractive_error_diopters: float = 0.0
     pupil_diameter_mm: float = 3.0
     wavelength_nm: float = 550.0
     diffraction: str = "wave"
     display_luminance_cd_m2: float = 100.0
     cone_seed: int = 0
     max_rgc_per_pathway: int = 256
+    rgc_density_calibration: str = "watson2014"
+    subunit_mode: str = "none"
 
     SOURCES: ClassVar = {
         **FoveationParameters.SOURCES,
@@ -53,6 +60,12 @@ class EyeModelParameters(FoveationParameters):
             "https://doi.org/10.1364/JOSAA.2.001273",
             "assumed",
             "1 D default focus (1 m); surface equations in upstream follow Navarro",
+        ),
+        "refractive_error_diopters": Source(
+            "Atchison et al. (2005), Vision Res. 45(6):715-720",
+            "https://doi.org/10.1016/j.visres.2004.09.028",
+            "assumed",
+            "D; 0 D emmetropic default; negative = axial myopia, positive = hyperopia",
         ),
         "pupil_diameter_mm": Source(
             "Experimental pupil aperture setting",
@@ -90,7 +103,28 @@ class EyeModelParameters(FoveationParameters):
             "assumed",
             "maximum cells per pathway per trial, not anatomical total count",
         ),
+        "rgc_density_calibration": Source(
+            "Drasdo et al. (2007), Vision Res. 47(22):2901-2911; Watson (2014)",
+            "https://doi.org/10.1016/j.visres.2007.07.018",
+            "assumed",
+            "watson2014 (default) or matched_curcio (2.0 foveal mRGC/cone)",
+        ),
+        "subunit_mode": Source(
+            "Freeman et al. (2015), eLife 4:e05241",
+            "https://doi.org/10.7554/eLife.05241",
+            "assumed",
+            "none (linear DoG default), half_wave, or softplus parasol subunits",
+        ),
     }
+
+
+@dataclass(frozen=True)
+class EyeHeadGazePartition:
+    """Decomposed eye-in-head and head gaze angles satisfying eye + head == total."""
+
+    eye_in_head_deg: NDArray[np.float64]
+    head_angles_deg: NDArray[np.float64]
+    total_gaze_deg: NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -176,9 +210,22 @@ class EyeModelVision(FoveatedVision):
             raise ValueError(
                 "accommodation_diopters must be finite and non-negative"
             )
+        if (
+            isinstance(p.refractive_error_diopters, bool)
+            or not math.isfinite(p.refractive_error_diopters)
+        ):
+            raise ValueError("refractive_error_diopters must be finite")
         if p.diffraction not in _DIFFRACTION_MODES:
             raise ValueError(
                 "diffraction must be 'wave', 'hurb' or 'none'"
+            )
+        if p.rgc_density_calibration not in _RGC_CALIBRATIONS:
+            raise ValueError(
+                "rgc_density_calibration must be 'watson2014' or 'matched_curcio'"
+            )
+        if p.subunit_mode not in _SUBUNIT_MODES:
+            raise ValueError(
+                "subunit_mode must be 'none', 'half_wave' or 'softplus'"
             )
         if (
             isinstance(p.cone_seed, bool)
@@ -222,7 +269,10 @@ class EyeModelVision(FoveatedVision):
         with np.errstate():
             eye_mod = _import_eyemodel("vision.optics.eye_model")
             mtf_mod = _import_eyemodel("vision.optics.mtf")
-            eye = eye_mod.load_navarro(accommodation_D=p.accommodation_diopters)
+            eye_kw: dict[str, Any] = {"accommodation_D": p.accommodation_diopters}
+            if p.refractive_error_diopters != 0.0:
+                eye_kw["refractive_error_D"] = p.refractive_error_diopters
+            eye = eye_mod.load_navarro(**eye_kw)
             mtf_res = mtf_mod.compute_mtf(
                 eye,
                 pupil_radius_mm=pupil_r,
@@ -350,7 +400,10 @@ class EyeModelVision(FoveatedVision):
                 nominal_luminance_cd_m2=p.display_luminance_cd_m2,
             )
 
-            eye = eye_mod.load_navarro(accommodation_D=p.accommodation_diopters)
+            eye_kw: dict[str, Any] = {"accommodation_D": p.accommodation_diopters}
+            if p.refractive_error_diopters != 0.0:
+                eye_kw["refractive_error_D"] = p.refractive_error_diopters
+            eye = eye_mod.load_navarro(**eye_kw)
             mosaic = mosaic_mod.generate_mosaic(
                 eye, fov_deg=p.fov_deg, seed=p.cone_seed
             )
@@ -374,6 +427,8 @@ class EyeModelVision(FoveatedVision):
                 ct_t,
                 max_rgc_per_pathway=p.max_rgc_per_pathway,
                 device="cpu",
+                density_calibration=p.rgc_density_calibration,
+                subunit_mode=p.subunit_mode,
             )
             rgc_out = rgc(exc_t)
 
@@ -393,4 +448,102 @@ class EyeModelVision(FoveatedVision):
             ),
             rgc_rates=rates,
             fov_deg=p.fov_deg,
+        )
+
+    def l2_vergence_rotation(
+        self,
+        offset_deg: NDArray[np.floating[Any]] | Sequence[float],
+        vergence_deg: float,
+        *,
+        eye_side: str = "right",
+        l2_shear: float = 0.25,
+    ) -> NDArray[np.float64]:
+        """Compute binocular L2 Listing's-Law rotation matrix under convergence.
+
+        Invokes ``vision.oculomotor.listings_vergence_rotation`` (Mok et al.
+        1992): tilts Listing's plane temporally by ``l2_shear * (vergence/2)``,
+        inducing bilateral excyclotorsion in downward gaze and incyclotorsion
+        in upward gaze while keeping the 3-D line of sight invariant.
+        """
+        off = np.asarray(offset_deg, dtype=float)
+        if off.ndim < 1 or off.shape[-1] != 2 or not np.isfinite(off).all():
+            raise ValueError("offset_deg must be a finite array with last axis size 2")
+        if isinstance(vergence_deg, bool) or not math.isfinite(vergence_deg):
+            raise ValueError("vergence_deg must be finite")
+        if eye_side not in _EYE_SIDES:
+            raise ValueError("eye_side must be 'right' or 'left'")
+        if isinstance(l2_shear, bool) or not math.isfinite(l2_shear) or l2_shear < 0:
+            raise ValueError("l2_shear must be finite and non-negative")
+
+        with np.errstate():
+            ocu_mod = _import_eyemodel("vision.oculomotor")
+            rot = ocu_mod.listings_vergence_rotation(
+                off,
+                vergence_deg=float(vergence_deg),
+                eye_side=eye_side,
+                l2_shear=float(l2_shear),
+            )
+        return np.array(rot, dtype=float, copy=True)
+
+    def partition_eye_head_gaze(
+        self,
+        total_gaze_deg: (
+            NDArray[np.floating[Any]] | Sequence[float] | Sequence[Sequence[float]]
+        ),
+        *,
+        eye_only_range_deg: float = 18.0,
+        head_gain: float = 0.75,
+        softness_deg: float = 3.0,
+        max_eye_in_head_deg: float = 45.0,
+    ) -> EyeHeadGazePartition:
+        """Partition desired gaze shifts into eye-in-head and head rotations.
+
+        Invokes ``vision.oculomotor.partition_eye_head_gaze`` (Stahl 1999;
+        Freedman & Sparks 1997), satisfying ``eye + head == total`` identically
+        with an ocular deadzone inside ``eye_only_range_deg`` and an
+        oculomotor ceiling at ``max_eye_in_head_deg``.
+        """
+        gaze = np.asarray(total_gaze_deg, dtype=float)
+        if gaze.ndim < 1 or gaze.shape[-1] != 2 or not np.isfinite(gaze).all():
+            raise ValueError(
+                "total_gaze_deg must be a finite array with last axis size 2"
+            )
+        if (
+            isinstance(eye_only_range_deg, bool)
+            or not math.isfinite(eye_only_range_deg)
+            or eye_only_range_deg < 0
+        ):
+            raise ValueError("eye_only_range_deg must be finite and non-negative")
+        if (
+            isinstance(head_gain, bool)
+            or not math.isfinite(head_gain)
+            or not 0.0 <= head_gain <= 1.0
+        ):
+            raise ValueError("head_gain must lie in [0, 1]")
+        if (
+            isinstance(softness_deg, bool)
+            or not math.isfinite(softness_deg)
+            or softness_deg <= 0
+        ):
+            raise ValueError("softness_deg must be finite and positive")
+        if (
+            isinstance(max_eye_in_head_deg, bool)
+            or not math.isfinite(max_eye_in_head_deg)
+            or max_eye_in_head_deg <= 0
+        ):
+            raise ValueError("max_eye_in_head_deg must be finite and positive")
+
+        with np.errstate():
+            ocu_mod = _import_eyemodel("vision.oculomotor")
+            cfg = ocu_mod.EyeHeadPartitionConfig(
+                eye_only_range_deg=float(eye_only_range_deg),
+                head_gain=float(head_gain),
+                softness_deg=float(softness_deg),
+                max_eye_in_head_deg=float(max_eye_in_head_deg),
+            )
+            eye_deg, head_deg = ocu_mod.partition_eye_head_gaze(gaze, cfg)
+        return EyeHeadGazePartition(
+            eye_in_head_deg=np.array(eye_deg, dtype=float, copy=True),
+            head_angles_deg=np.array(head_deg, dtype=float, copy=True),
+            total_gaze_deg=np.array(gaze, dtype=float, copy=True),
         )

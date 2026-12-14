@@ -44,6 +44,10 @@ def test_missing_eyemodel_has_actionable_error(monkeypatch):
         EyeModelVision().optical_mtf([2.0, 8.0])
     with pytest.raises(ImportError, match="requirements-eyemodel.txt"):
         EyeModelVision().retinal_response(np.zeros((8, 8, 3)))
+    with pytest.raises(ImportError, match="requirements-eyemodel.txt"):
+        EyeModelVision().l2_vergence_rotation([5.0, -20.0], vergence_deg=12.0)
+    with pytest.raises(ImportError, match="requirements-eyemodel.txt"):
+        EyeModelVision().partition_eye_head_gaze([35.0, 0.0])
 
 
 def test_eyemodel_mocked_backend_units_and_errstate(monkeypatch):
@@ -88,6 +92,93 @@ def test_eyemodel_mocked_backend_units_and_errstate(monkeypatch):
     assert calls[2][1]["field_angle_deg"] == pytest.approx(12.0)
 
 
+def test_eyemodel_mocked_ametropia_l2_and_eye_head_and_guards(monkeypatch):
+    calls = []
+
+    def load_navarro(**kwargs):
+        calls.append(("navarro", kwargs))
+        return SimpleNamespace(**kwargs)
+
+    def compute_mtf(eye, **kwargs):
+        return SimpleNamespace(
+            spatial_freq_cpd=np.array([0.0, 10.0]),
+            mtf=np.array([1.0, 0.2]),
+        )
+
+    def compute_psf_metrics(eye, **kwargs):
+        return SimpleNamespace(ee50_um=8.0, ee80_um=16.0)
+
+    def listings_vergence_rotation(off, **kwargs):
+        calls.append(("l2", np.asarray(off, dtype=float).copy(), kwargs))
+        np.seterr(all="ignore")
+        return np.eye(3, dtype=float)
+
+    class EyeHeadPartitionConfig:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    def partition_eye_head_gaze(gaze, cfg):
+        calls.append(("partition", np.asarray(gaze, dtype=float).copy(), cfg.kwargs))
+        g = np.asarray(gaze, dtype=float)
+        return 0.4 * g, 0.6 * g
+
+    modules = {
+        "vision.optics.eye_model": SimpleNamespace(load_navarro=load_navarro),
+        "vision.optics.mtf": SimpleNamespace(
+            compute_mtf=compute_mtf,
+            compute_psf_metrics=compute_psf_metrics,
+        ),
+        "vision.oculomotor": SimpleNamespace(
+            listings_vergence_rotation=listings_vergence_rotation,
+            EyeHeadPartitionConfig=EyeHeadPartitionConfig,
+            partition_eye_head_gaze=partition_eye_head_gaze,
+        ),
+    }
+    monkeypatch.setattr(
+        "embodied_human.vision.eyemodel.import_module", modules.__getitem__
+    )
+
+    before = np.geterr()
+    vis = EyeModelVision(accommodation_diopters=1.0, refractive_error_diopters=-2.5)
+    vis.optical_mtf([4.0])
+    rot = vis.l2_vergence_rotation([5.0, -20.0], vergence_deg=12.0, eye_side="left")
+    part = vis.partition_eye_head_gaze(
+        [[30.0, 0.0]], eye_only_range_deg=15.0, head_gain=0.8
+    )
+    assert np.geterr() == before
+    assert calls[0] == ("navarro", {"accommodation_D": 1.0, "refractive_error_D": -2.5})
+    assert calls[1][0] == "l2"
+    assert calls[1][2] == {
+        "vergence_deg": 12.0,
+        "eye_side": "left",
+        "l2_shear": 0.25,
+    }
+    np.testing.assert_allclose(rot, np.eye(3))
+    assert calls[2][0] == "partition"
+    assert calls[2][2]["eye_only_range_deg"] == pytest.approx(15.0)
+    assert calls[2][2]["head_gain"] == pytest.approx(0.8)
+    np.testing.assert_allclose(
+        part.eye_in_head_deg + part.head_angles_deg, part.total_gaze_deg
+    )
+
+    with pytest.raises(ValueError):
+        vis.l2_vergence_rotation([0.0], vergence_deg=5.0)
+    with pytest.raises(ValueError):
+        vis.l2_vergence_rotation([0.0, 0.0], vergence_deg=True)
+    with pytest.raises(ValueError):
+        vis.l2_vergence_rotation([0.0, 0.0], vergence_deg=5.0, eye_side="center")
+    with pytest.raises(ValueError):
+        vis.l2_vergence_rotation([0.0, 0.0], vergence_deg=5.0, l2_shear=-0.1)
+    with pytest.raises(ValueError):
+        vis.partition_eye_head_gaze([30.0])
+    with pytest.raises(ValueError):
+        vis.partition_eye_head_gaze([30.0, 0.0], head_gain=1.5)
+    with pytest.raises(ValueError):
+        vis.partition_eye_head_gaze([30.0, 0.0], softness_deg=0.0)
+    with pytest.raises(ValueError):
+        vis.partition_eye_head_gaze([30.0, 0.0], max_eye_in_head_deg=-5.0)
+
+
 @pytest.mark.parametrize(
     "params",
     [
@@ -99,7 +190,11 @@ def test_eyemodel_mocked_backend_units_and_errstate(monkeypatch):
         {"display_luminance_cd_m2": 0.0},
         {"accommodation_diopters": -0.5},
         {"accommodation_diopters": True},
+        {"refractive_error_diopters": math.nan},
+        {"refractive_error_diopters": True},
         {"diffraction": "airy"},
+        {"rgc_density_calibration": "invalid"},
+        {"subunit_mode": "relu"},
         {"cone_seed": -1},
         {"cone_seed": True},
         {"max_rgc_per_pathway": 0},
@@ -177,3 +272,60 @@ def test_real_eyemodel_mtf_and_retinal_rates_repeat_and_preserve_rng():
         np.testing.assert_equal(r1.rgc_rates[k], r2.rgc_rates[k])
     for a, b in zip(before, after):
         np.testing.assert_equal(a, b)
+
+
+def test_real_eyemodel_ametropia_subunits_l2_torsion_and_eye_head_partition():
+    pytest.importorskip("vision")
+    vis_emm = EyeModelVision(
+        fov_deg=3.0,
+        accommodation_diopters=0.0,
+        refractive_error_diopters=0.0,
+        max_rgc_per_pathway=64,
+    )
+    vis_myo = EyeModelVision(
+        fov_deg=3.0,
+        accommodation_diopters=0.0,
+        refractive_error_diopters=-2.0,
+        rgc_density_calibration="matched_curcio",
+        subunit_mode="half_wave",
+        max_rgc_per_pathway=64,
+    )
+    mtf_emm = vis_emm.optical_mtf([8.0])
+    mtf_myo = vis_myo.optical_mtf([8.0])
+    assert mtf_myo.mtf[0] < 0.25 * mtf_emm.mtf[0]
+
+    stim = np.zeros((16, 16, 3), dtype=np.float64)
+    stim[:, 8:] = 0.85
+    r_sub = vis_myo.retinal_response(stim, distance_mm=1000.0)
+    assert r_sub.cone_excitations.size > 50
+    assert np.all(np.isfinite(r_sub.rgc_rates["parasol_on"]))
+
+    # Binocular L2 vergence-torsion (Mok et al. 1992).
+    r0 = vis_emm.l2_vergence_rotation([5.0, -25.0], vergence_deg=0.0, eye_side="right")
+    r_r = vis_emm.l2_vergence_rotation(
+        [5.0, -25.0], vergence_deg=16.0, eye_side="right"
+    )
+    r_l = vis_emm.l2_vergence_rotation([5.0, -25.0], vergence_deg=16.0, eye_side="left")
+    los0 = r0 @ np.array([0.0, 0.0, -1.0])
+    np.testing.assert_allclose(r_r @ np.array([0.0, 0.0, -1.0]), los0, atol=1e-12)
+    np.testing.assert_allclose(r_l @ np.array([0.0, 0.0, -1.0]), los0, atol=1e-12)
+    y_axis = np.array([0.0, 1.0, 0.0])
+    assert (r_r @ y_axis)[0] - (r0 @ y_axis)[0] > 0.0
+    assert (r_l @ y_axis)[0] - (r0 @ y_axis)[0] < 0.0
+
+    # Stahl (1999) eye-head gaze amplitude partitioning.
+    targets = np.array([[8.0, 0.0], [35.0, 0.0], [80.0, 0.0]], dtype=np.float64)
+    part = vis_emm.partition_eye_head_gaze(targets)
+    np.testing.assert_allclose(
+        part.eye_in_head_deg + part.head_angles_deg, targets, atol=1e-12
+    )
+    assert part.head_angles_deg[0, 0] < 0.5
+    assert part.head_angles_deg[1, 0] > 10.0
+    assert float(np.linalg.norm(part.eye_in_head_deg[2])) <= 45.0 + 1e-9
+
+    with pytest.raises(ValueError):
+        vis_emm.l2_vergence_rotation([0.0], vergence_deg=5.0)
+    with pytest.raises(ValueError):
+        vis_emm.l2_vergence_rotation([0.0, 0.0], vergence_deg=5.0, eye_side="center")
+    with pytest.raises(ValueError):
+        vis_emm.partition_eye_head_gaze([30.0, 0.0], head_gain=1.5)
