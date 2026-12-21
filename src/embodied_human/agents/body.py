@@ -50,6 +50,32 @@ MUSCLE_GROUPS = {
 _FLU_IN_COCKPIT = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
 
 
+def _muscle_groups(
+    model: Any, groups: dict[str, tuple[str, ...]]
+) -> dict[str, list[int]]:
+    """Resolve bilateral activation addresses in standalone and driving models."""
+    addresses = {
+        model.actuator(i).name: int(model.actuator_actadr[i]) for i in range(model.nu)
+    }
+    result = {}
+    for group, muscles in groups.items():
+        for side, suffix in (("right", "_r"), ("left", "_l")):
+            found = []
+            for muscle in muscles:
+                # Standalone MuJoCo XML can use either spelling.
+                name = muscle + suffix
+                address = addresses.get(name)
+                if address is None:
+                    address = addresses.get(name.lower())
+                if address is None and side == "right":
+                    address = addresses.get(muscle)
+                if address is not None and address >= 0:
+                    found.append(address)
+            if found:
+                result[f"{group}_{side}"] = found
+    return result
+
+
 class BodySensing:
     """Read head kinematics and muscle activations from a full-body env.
 
@@ -70,27 +96,7 @@ class BodySensing:
         self._pelvis = int(model.body("pelvis").id)
         self._seat_offset = carla_vector_to_cockpit(self.driver.config.seat_offset)
         self._mujoco = mujoco
-        self.groups: dict[str, list[int]] = {}
-        names = {model.actuator(i).name: i for i in range(model.nu)}
-        for group, muscles in MUSCLE_GROUPS.items():
-            for side, suffix in (("right", "_r"), ("left", "_l")):
-                found = []
-                for muscle in muscles:
-                    # myo_sim >= 0.3 uses explicit _r/_l suffixes; bare right-side
-                    # names are kept only for standalone MuJoCo XML unit fixtures.
-                    candidates = (
-                        (muscle + suffix, muscle)
-                        if side == "right"
-                        else (muscle + suffix,)
-                    )
-                    for name in candidates:
-                        if name in names:
-                            act_adr = int(model.actuator_actadr[names[name]])
-                            if act_adr >= 0:
-                                found.append(act_adr)
-                            break
-                if found:
-                    self.groups[f"{group}_{side}"] = found
+        self.groups = _muscle_groups(model, MUSCLE_GROUPS)
         self.reset()
 
     def reset(self) -> None:
@@ -273,25 +279,7 @@ class MujocoHeadSensing:
         if self.pivot.shape != (3,):
             raise ValueError("pivot must have shape (3,)")
 
-        self.groups: dict[str, list[int]] = {}
-        names = {self.model.actuator(i).name: i for i in range(self.model.nu)}
-        for group, muscles in _EXTENDED_MUSCLE_GROUPS.items():
-            for side, suffix in (("right", "_r"), ("left", "_l")):
-                found = []
-                for muscle in muscles:
-                    candidates = (
-                        (muscle + suffix, muscle)
-                        if side == "right"
-                        else (muscle + suffix,)
-                    )
-                    for cand in candidates:
-                        if cand in names:
-                            act_adr = int(self.model.actuator_actadr[names[cand]])
-                            if act_adr >= 0:
-                                found.append(act_adr)
-                            break
-                if found:
-                    self.groups[f"{group}_{side}"] = found
+        self.groups = _muscle_groups(self.model, _EXTENDED_MUSCLE_GROUPS)
         self.reset()
 
     def _refresh_data_ref(self) -> None:
