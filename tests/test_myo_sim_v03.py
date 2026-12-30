@@ -180,18 +180,19 @@ def test_myo_sim_03_spindle_proprioception_handles_ball_joints_iap_and_compliant
         < arm_data.actuator_length[spindle.muscles[comp_pos]]
     )
 
-    # Verify myofullbody excludes the 2 IAP unloaders (548 - 2 = 546 muscles).
+    # Model revisions vary in size. Exclude exactly the two IAP unloaders.
     fb_model, fb_data = load_myo_sim("myofullbody")
     mujoco.mj_forward(fb_model, fb_data)
     fb_spindle = SpindleProprioception(delay=0.0)
     fb_spindle.bind(fb_model, fb_data)
-    assert fb_model.nu == 548
-    assert len(fb_spindle.muscles) == 546
-    muscle_names = {fb_model.actuator(int(i)).name for i in fb_spindle.muscles}
-    assert "iap_lumbar_r" not in muscle_names
-    assert "iap_lumbar_l" not in muscle_names
-    # 175 nv minus 6 free-root DoFs == 169 internal coords (157 scalar + 4*3 ball).
-    assert len(fb_spindle.joint_hinge) == fb_model.nv - 6 == 169
+    excluded = {
+        fb_model.actuator("iap_lumbar_r").id,
+        fb_model.actuator("iap_lumbar_l").id,
+    }
+    expected = [i for i in range(fb_model.nu) if i not in excluded]
+    np.testing.assert_array_equal(fb_spindle.muscles, expected)
+    # The free root contributes six external degrees of freedom.
+    assert len(fb_spindle.joint_hinge) == fb_model.nv - 6
 
 
 def test_myo_sim_03_contact_map_binds_hand_and_fullbody():

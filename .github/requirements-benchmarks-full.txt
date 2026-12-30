@@ -5,6 +5,6 @@ mujoco==3.17.0
 mjviser<0.0.17
 gymnasium==1.2.3
 myo-sim>=0.3.0
-embodied-ui @ git+https://github.com/M-Colley/embodied-ui.git@605862bd551401bfce91afb4afcf280b2bef98fd
-myosuite-carla @ git+https://github.com/M-Colley/myosuite-carla.git@2a1d933e77253c8d0ad57ed41db73e917b570bd9
+embodied-ui @ git+https://github.com/M-Colley/embodied-ui.git@e92c6ca2cdc266eac7f40697450e225e9b5a3f31
+myosuite-carla @ git+https://github.com/M-Colley/myosuite-carla.git@2220b52134e50bbaf9e22e288d3dcc0280be44a7
 myosuite==3.1.0

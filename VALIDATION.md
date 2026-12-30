@@ -1,10 +1,23 @@
 # Validation
 
-## Optional eyemodel vision integration on 2026-12-01
+## Eyemodel integration checks on 2026-12-30
 
-Registered `vision="eyemodel"` (`EyeModelVision` in `src/embodied_human/vision/eyemodel.py`) against `tlangerak/eyemodel` revision `045eacba79c40ef5a96a550695fe61c30f2c2fe5` (MIT licence; pinned in `requirements-eyemodel.txt`). Core imports and `HumanConfig()` defaults remain unchanged (`FoveatedVision` Geisler and Perry, 1998; 113 default parameters unchanged in `docs/parameters.md`). `EyeModelVision.perceive` preserves `FoveatedVision.perceive`; `optical_mtf` and `retinal_response` invoke upstream lazily on CPU with deterministic seeds, restored `np.errstate()`, and preserved global NumPy random state. No RGC-to-perception decoder or benchmark improvement is claimed.
+The merge combines the eyemodel branch at `350c45a` with `main` at `e8310a1`. The current `requirements-eyemodel.txt` pins `tlangerak/eyemodel` at `3b8d21715833ba74eb5dd3bcb2381e51dbf857d8`. The December 1 results apply to the earlier revision recorded below.
 
-Ruff (`src tests examples`), mypy (`src/embodied_human --ignore-missing-imports`, 71 source files), and `pytest tests/test_eyemodel.py tests/test_modules.py tests/test_vision_benchmark.py tests/test_benchmark_cli.py -q` passed under Python 3.13.13, NumPy 2.5.4, SciPy 1.18.1, PyTorch 2.11.0+cu128, and Warp 1.19.0.
+On Windows, `ruff check src tests examples` passed with Ruff 0.17.8. The command `mypy src/embodied_human --ignore-missing-imports` passed for all 72 source files with mypy 2.5.0, NumPy 2.4.1 and SciPy 1.17.0. Python 3.14.7 compiled the changed Python files and parsed the package metadata. PyYAML 6.0.3 parsed the test workflow. The core test job matches `main`, and the optional job retains the eyemodel checks.
+
+On Windows with Python 3.11.15, `python -m build --no-isolation` built the source distribution and wheel offline with build 1.6.1 and setuptools 84.2.1. Both archives contained the expected licence files. The source distribution included the eyemodel requirements and documentation. The wheel contained the eyemodel module.
+
+With the wheel installed, `python -m pytest -q -rs tests/test_eyemodel.py tests/test_modules.py tests/test_vision_benchmark.py tests/test_benchmark_cli.py tests/test_decision.py tests/test_body_sensing.py tests/test_mujoco_imu_vestibular.py tests/test_myo_sim_v03.py` reported 102 passes and six skips with pytest 9.2.0, NumPy 2.4.6, SciPy 1.17.1, MuJoCo 3.17.0 and PyDDM 0.9.0. The optional `vision` package was absent, so both live eyemodel tests skipped. Three tests required `myo_sim`, and the body sensing module required `myosuite_carla`.
+
+## Type check of the choice task on Python 3.11 on 2026-12-30
+
+The mean response time of `run_choice_task` now uses the response times that are present, so its type is `list[float]`. The Python 3.11 type check failed before with NumPy 2.4.6. The command `python -m mypy src/embodied_human --ignore-missing-imports` passed on Windows with Python 3.11, `mypy==2.5.0`, `numpy==2.4.6` and `scipy==1.17.1`. `python -m pytest tests/test_decision.py -q` passed all 14 tests. Three seeded conditions with 2000 trials each gave identical output before and after the change. The full suite and the benchmarks were not run locally.
+
+## Bilateral muscle loads on 2026-12-21
+
+Muscle sensing omitted actuators with lowercase names. The standalone MuJoCo XML fixture assigns distinct activation levels to the left and right elbow and the left hand. The corrected lookup recovered all three values. The command `python -m pytest tests/test_mujoco_imu_vestibular.py tests/test_body_sensing.py -q` passed all 13 tests on Windows with Python 3.12.13, MuJoCo 3.17.0, NumPy 2.5.5, `myosuite-carla` 0.2.0 and pytest 9.2.0.
+
 ## Exclusive myo-sim 0.3.0 and newer support on 2026-12-06
 
 The package now requires Python `>= 3.11`, MuJoCo `>= 3.16,<5` and `myo-sim >= 0.3.0` for all musculoskeletal integrations and rejects earlier `myo-sim` releases at runtime. Specifically, `embodied_human._myo_sim` enforces `MIN_MYO_SIM_VERSION = (0, 3)` across `BodySensing`, `MujocoHeadSensing`, `SpindleProprioception.bind`, `ContactMapTouch.bind` and integrated driving protocols while keeping core imports independent of optional physics packages. Furthermore, `MujocoHeadSensing` maps `myo_sim` `0.3` subdivided rotator-cuff heads (`SUPSP1`, `SUPSP2`, `INFSP1`, `INFSP2`, `SUBSC1`, `SUBSC2`, `SUBSC3`), bilateral cervical muscles (`stern_mast`, `cleid_mast`, `cleid_occ`, `splen_cap_sklthx`, `semi_cap_sklthx`, `rectcap_post_maj`) and pitched OpenSim head frames, and refreshes kinematics with `mj_kinematics`, `mj_comPos` and `mj_comVel` when `CompliantTendons` is installed so series-elastic actuator forces remain intact. Likewise, `SpindleProprioception` excludes intra-abdominal pressure unloaders (`iap_*`), converts `mjJNT_BALL` shoulder joints (`gh_joint_r`, `gh_joint_l`, `acromioclavicular_r`, `acromioclavicular_l`) into three-axis angular displacements via `mju_subQuat`, and reads series-elastic fibre lengths and velocities from `myo_sim.compliant` when active. Finally, `reporting.py` records `myo_sim` runtime source hashes and Git revisions alongside `embodied_human`, `myosuite_carla`, `myosuite` and `embodied_ui`.
@@ -19,6 +32,12 @@ python -m uv pip install --no-deps --editable ..\myo_sim-v0.3 --python .venv\Scr
 .venv\Scripts\python.exe -m embodied_human.bench --only driving.surt_glances driving.takeover motor.touch_tapping --compare evidence/benchmark-baseline.json
 .venv\Scripts\python.exe -m build
 ```
+
+## Optional eyemodel vision integration on 2026-12-01
+
+Registered `vision="eyemodel"` (`EyeModelVision` in `src/embodied_human/vision/eyemodel.py`) against `tlangerak/eyemodel` revision `045eacba79c40ef5a96a550695fe61c30f2c2fe5` (MIT licence; pinned in `requirements-eyemodel.txt`). Core imports and `HumanConfig()` defaults remain unchanged (`FoveatedVision` Geisler and Perry, 1998; 113 default parameters unchanged in `docs/parameters.md`). `EyeModelVision.perceive` preserves `FoveatedVision.perceive`; `optical_mtf` and `retinal_response` invoke upstream lazily on CPU with deterministic seeds, restored `np.errstate()`, and preserved global NumPy random state. No RGC-to-perception decoder or benchmark improvement is claimed.
+
+Ruff (`src tests examples`), mypy (`src/embodied_human --ignore-missing-imports`, 71 source files), and `pytest tests/test_eyemodel.py tests/test_modules.py tests/test_vision_benchmark.py tests/test_benchmark_cli.py -q` passed under Python 3.13.13, NumPy 2.5.4, SciPy 1.18.1, PyTorch 2.11.0+cu128, and Warp 1.19.0.
 
 ## Underlying repository audit and MuJoCo compatibility fixes on 2026-11-27
 

@@ -84,6 +84,33 @@ def test_imu_to_head_kinematics_handles_rub_sensor_and_head_pitch() -> None:
     np.testing.assert_allclose(g_h, [0.0, 0.0, GRAVITY], atol=1e-12)
 
 
+def test_muscle_loads_preserve_side_and_source_names() -> None:
+    mujoco = pytest.importorskip("mujoco")
+    from embodied_human.agents.body import MujocoHeadSensing
+
+    model = mujoco.MjModel.from_xml_string("""
+    <mujoco>
+      <worldbody>
+        <body name="head">
+          <joint name="j" range="-1 1"/>
+          <geom size="0.1"/>
+        </body>
+      </worldbody>
+      <actuator>
+        <muscle name="biclong_r" joint="j"/>
+        <muscle name="BIClong_l" joint="j"/>
+        <muscle name="fds2_l" joint="j"/>
+      </actuator>
+    </mujoco>
+    """)
+    data = mujoco.MjData(model)
+    sensing = MujocoHeadSensing((model, data))
+    data.act[:] = [0.2, 0.6, 0.4]
+    assert sensing.loads() == pytest.approx(
+        {"elbow_right": 0.2, "elbow_left": 0.6, "hand_left": 0.4}
+    )
+
+
 def test_mujoco_head_sensing_imu_and_body_paths_agree_under_3d_neck_motion() -> None:
     mujoco = pytest.importorskip("mujoco")
     from embodied_human.agents.body import MujocoHeadSensing
