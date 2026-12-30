@@ -1,5 +1,9 @@
 # Validation
 
+## Type check of the choice task on Python 3.11 on 2026-12-30
+
+The mean response time of `run_choice_task` now uses the response times that are present, so its type is `list[float]`. The Python 3.11 type check failed before with NumPy 2.4.6. The command `python -m mypy src/embodied_human --ignore-missing-imports` passed on Windows with Python 3.11, `mypy==2.5.0`, `numpy==2.4.6` and `scipy==1.17.1`. `python -m pytest tests/test_decision.py -q` passed all 14 tests. Three seeded conditions with 2000 trials each gave identical output before and after the change. The full suite and the benchmarks were not run locally.
+
 ## Bilateral muscle loads on 2026-12-21
 
 Muscle sensing omitted actuators with lowercase names. The standalone MuJoCo XML fixture assigns distinct activation levels to the left and right elbow and the left hand. The corrected lookup recovered all three values. The command `python -m pytest tests/test_mujoco_imu_vestibular.py tests/test_body_sensing.py -q` passed all 13 tests on Windows with Python 3.12.13, MuJoCo 3.17.0, NumPy 2.5.5, `myosuite-carla` 0.2.0 and pytest 9.2.0.
