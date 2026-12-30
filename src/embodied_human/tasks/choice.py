@@ -49,6 +49,7 @@ def run_choice_task(
         distribution = response.solve_choice(condition.drift, condition.deadline)
         draws = response.sample_choices(distribution, trials)
         replied = [trial for trial in draws if not trial.timeout]
+        times = [trial.time for trial in draws if trial.time is not None]
         rows.append(
             {
                 "drift": condition.drift,
@@ -62,11 +63,7 @@ def run_choice_task(
                     else None
                 ),
                 "timeout_rate": 1.0 - len(replied) / trials,
-                "mean_rt_s": (
-                    float(np.mean([trial.time for trial in replied]))
-                    if replied
-                    else None
-                ),
+                "mean_rt_s": float(np.mean(times)) if times else None,
                 "predicted_accuracy": distribution.accuracy(condition.correct),
                 "predicted_timeout_rate": distribution.timeout_probability,
                 "predicted_mean_rt_s": distribution.mean_rt,
