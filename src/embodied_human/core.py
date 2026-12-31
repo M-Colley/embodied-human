@@ -172,7 +172,7 @@ def _load_builtins() -> None:
         trust,
         vestibular,
     )
-    from .vision import eyes, foveation, objects  # noqa: F401
+    from .vision import eyemodel, eyes, foveation, objects  # noqa: F401
 
 
 @dataclass(frozen=True)
